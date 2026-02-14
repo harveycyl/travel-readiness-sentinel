@@ -215,6 +215,9 @@ my_*.xlsx
 # Antigravity artifacts directory
 .gemini/
 
+# Local development files (personal use only)
+.local/
+
 # Coverage HTML reports
 htmlcov/
 # Documentation (AI planning artifacts - not for production)

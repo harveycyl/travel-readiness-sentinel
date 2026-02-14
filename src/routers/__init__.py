@@ -1,0 +1,5 @@
+"""Routers package initialization."""
+
+from . import extract
+
+__all__ = ["extract"]

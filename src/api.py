@@ -64,6 +64,12 @@ if settings.enable_metrics:
     metrics.set_app_version(settings.app_version)
     logger.info("Metrics collection enabled")
 
+# Include routers
+from .routers import extract
+app.include_router(extract.router)
+logger.info("AI extraction router registered")
+
+
 
 # Exception handlers
 @app.exception_handler(PydanticValidationError)
