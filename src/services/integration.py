@@ -26,23 +26,19 @@ def extraction_to_itinerary(extraction: ItineraryExtraction) -> Optional[Itinera
         return None
     
     try:
-        # Parse dates
+        # Parse dates - use return_date if available, otherwise use departure_date
         start_date = extraction.departure_date
         end_date = extraction.return_date if extraction.return_date else extraction.departure_date
         
-        # Calculate dur duration
-        if extraction.duration_days:
-            duration = extraction.duration_days
-        else:
-            # Try to calculate from dates
-            try:
-                start = datetime.strptime(start_date, "%Y-%m-%d")
-                end = datetime.strptime(end_date, "%Y-%m-%d")
-                duration = (end - start).days
-                if duration == 0:
-                    duration = 1  # Minimum 1 day
-            except:
-                duration = 1  # Default to 1 day
+        # Calculate duration from dates
+        try:
+            start = datetime.strptime(start_date, "%Y-%m-%d")
+            end = datetime.strptime(end_date, "%Y-%m-%d")
+            duration = (end - start).days
+            if duration == 0:
+                duration = 1  # Minimum 1 day trip
+        except:
+            duration = 1  # Default to 1 day if date parsing fails
         
         # Create TripContext
         trip_details = TripContext(
@@ -87,12 +83,15 @@ def extraction_to_itinerary(extraction: ItineraryExtraction) -> Optional[Itinera
                 )
             ]
         
-        # Create accommodation placeholder
-        # (LLM typically doesn't extract this from simple travel queries)
+        # Create accommodation
+        # Use hotel-specific dates if LLM extracted them, otherwise use trip dates
+        hotel_check_in = extraction.hotel_check_in if extraction.hotel_check_in else start_date
+        hotel_check_out = extraction.hotel_check_out if extraction.hotel_check_out else end_date
+        
         accommodation = Hotel(
             hotel_name="Not specified - Extracted from text",
-            check_in=start_date,
-            check_out=end_date
+            check_in=hotel_check_in,
+            check_out=hotel_check_out
         )
         
         # Build itinerary

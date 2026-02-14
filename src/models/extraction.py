@@ -37,26 +37,41 @@ class DocumentRequirement(BaseModel):
 
 class ItineraryExtraction(BaseModel):
     """
-    Main extraction model for travel itinerary information.
+    Minimal extraction model focused ONLY on validation requirements.
     
-    This model is used by the LLM to structure unstructured travel text
-    into a format compatible with our validation system.
+    Only extracts fields needed for the 3 validation checks:
+    1. Arrival Date Alignment
+    2. Full Accommodation Coverage
+    3. Exit Strategy Alignment
     """
     
-    origin: Optional[str] = Field(None, description="Origin country or city")
-    destination: Optional[str] = Field(None, description="Destination country or city")
-    departure_date: Optional[str] = Field(None, description="Departure date in YYYY-MM-DD format")
-    return_date: Optional[str] = Field(None, description="Return date in YYYY-MM-DD format if mentioned")
-    duration_days: Optional[int] = Field(None, description="Trip duration in days if mentioned")
-    purpose: Optional[str] = Field(None, description="Purpose of travel (e.g., 'tourism', 'business', 'transit')")
-    nationality: Optional[str] = Field(None, description="Traveler's nationality/citizenship")
-    
-    flights: List[FlightSegment] = Field(default_factory=list, description="List of flight segments")
-    documents_mentioned: List[DocumentRequirement] = Field(
-        default_factory=list,
-        description="Any documents mentioned in the text"
+    # Required for validation
+    destination: Optional[str] = Field(
+        None, 
+        description="Destination city or country"
     )
     
+    # Flight dates (for validation checks 1 & 3)
+    departure_date: Optional[str] = Field(
+        None,
+        description="Flight departure date in YYYY-MM-DD format"
+    )
+    return_date: Optional[str] = Field(
+        None,
+        description="Flight return date in YYYY-MM-DD format"
+    )
+    
+    # Hotel dates (for validation checks 1, 2, & 3)
+    hotel_check_in: Optional[str] = Field(
+        None,
+        description="Hotel check-in date in YYYY-MM-DD format"
+    )
+    hotel_check_out: Optional[str] = Field(
+        None,
+        description="Hotel check-out date in YYYY-MM-DD format"
+    )
+    
+    # Metadata
     confidence: Optional[float] = Field(
         default=0.5,
         ge=0.0,
@@ -66,7 +81,7 @@ class ItineraryExtraction(BaseModel):
     
     raw_text_snippet: Optional[str] = Field(
         None,
-        description="A snippet of the original text for reference",
+        description="Snippet of original text for debugging",
         max_length=500
     )
     

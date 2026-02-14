@@ -89,28 +89,28 @@ class LLMService:
         try:
             logger.info(f"Extracting itinerary from text (length: {len(text)})")
             
-            # Create the prompt for JSON extraction
-            system_prompt = """You are a travel itinerary extraction assistant.
-Extract structured travel information and return ONLY a valid JSON object.
-Be conservative with confidence scores - only use high confidence if information is explicit."""
+            # Create focused prompt for validation-only extraction
+            system_prompt = """You are a travel date extraction assistant.
+Extract ONLY the dates needed for travel validation. Return ONLY a valid JSON object.
+Be conservative with confidence - only use high values if dates are explicitly stated."""
 
-            user_prompt = f"""Extract travel information from this text and return ONLY a JSON object:
+            user_prompt = f"""Extract travel dates from this text:
 
 {text}
 
-Required JSON format (use null for missing fields):
+Return JSON with ONLY these fields (use null for missing):
 {{
-  "origin": "string or null",
-  "destination": "string or null",
-  "departure_date": "YYYY-MM-DD or null",
-  "return_date": "YYYY-MM-DD or null",
-  "duration_days": number or null,
-  "purpose": "string or null",
-  "nationality": "string or null",
+  "destination": "city/country name or null",
+  "departure_date": "YYYY-MM-DD or null (flight departure)",
+  "return_date": "YYYY-MM-DD or null (flight return)",
+  "hotel_check_in": "YYYY-MM-DD or null (hotel check-in)",
+  "hotel_check_out": "YYYY-MM-DD or null (hotel check-out)",
   "confidence": 0.0 to 1.0
 }}
 
-Return ONLY the JSON, no explanation."""
+CRITICAL:
+- If hotel dates aren't explicitly mentioned, use null (don't guess from flight dates)
+- Return ONLY the JSON, no markdown, no explanation"""
             
             # Call LLM directly (no instructor)
             response = self.raw_client.chat.completions.create(
@@ -163,27 +163,24 @@ Return ONLY the JSON, no explanation."""
             logger.info(
                 f"✓ LLM extraction SUCCESS - "
                 f"Destination: {extraction.destination}, "
-                f"Origin: {extraction.origin}, "
-                f"Dates: {extraction.departure_date} to {extraction.return_date or 'N/A'}, "
-                f"Duration: {extraction.duration_days or 'N/A'} days, "
+                f"Flight: {extraction.departure_date} to {extraction.return_date or 'N/A'}, "
+                f"Hotel: {extraction.hotel_check_in or 'N/A'} to {extraction.hotel_check_out or 'N/A'}, "
                 f"Confidence: {extraction.confidence:.2f} (from LLM)"
             )
             
             # Log what fields are missing (important for debugging)
             missing_fields = []
-            if not extraction.origin:
-                missing_fields.append("origin")
+            if not extraction.destination:
+                missing_fields.append("destination")
             if not extraction.return_date:
                 missing_fields.append("return_date")
-            if not extraction.duration_days:
-                missing_fields.append("duration_days")
-            if not extraction.purpose:
-                missing_fields.append("purpose")
-            if not extraction.nationality:
-                missing_fields.append("nationality")
+            if not extraction.hotel_check_in:
+                missing_fields.append("hotel_check_in")
+            if not extraction.hotel_check_out:
+                missing_fields.append("hotel_check_out")
             
             if missing_fields:
-                logger.warning(f"Missing optional fields: {', '.join(missing_fields)}")
+                logger.warning(f"Missing fields: {', '.join(missing_fields)}")
             
             return extraction
             
