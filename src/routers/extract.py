@@ -71,9 +71,17 @@ async def extract_and_validate(request: ExtractionRequest):
         
         if itinerary is None:
             # Extraction didn't have enough data for validation
+            missing = []
+            if not extraction.destination or extraction.destination.lower() == "null":
+                missing.append("destination")
+            if not extraction.departure_date or extraction.departure_date.lower() == "null":
+                missing.append("departure date")
+                
+            error_msg = f"Insufficient data for validation. Missing: {', '.join(missing)}." if missing else "Insufficient data for validation."
+            
             return ExtractionResponse(
                 extraction=extraction,
-                validation={"note": "Insufficient data for validation", "valid": False},
+                validation={"note": error_msg, "valid": False},
                 success=True
             )
         

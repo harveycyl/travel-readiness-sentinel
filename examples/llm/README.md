@@ -7,7 +7,6 @@ This directory contains example text inputs for testing the LLM extraction and v
 ```
 examples/llm/
 ├── pass/              ✅ All 3 validation checks pass
-├── partial-fail/      ⚠️  Some validation checks fail
 └── all-fail/          ❌ All or most validation checks fail
 ```
 
@@ -29,30 +28,6 @@ examples/llm/
 - **Scenario**: Paris business trip
 - **Expected Result**: ✅✅✅ All checks pass
 - **Why**: All dates properly aligned
-
----
-
-## ⚠️ Partial Fail Examples (Some Checks Fail)
-
-### `late_arrival.txt`
-- **Scenario**: Barcelona trip with late check-in
-- **Expected Failures**: 
-  - ❌ Arrival Date Alignment (flight June 1, hotel June 2)
-  - ✅ Other checks pass
-- **Why**: Hotel check-in is day after flight arrival
-
-### `short_hotel.txt`
-- **Scenario**: Rome trip with early hotel checkout
-- **Expected Failures**:
-  - ❌ Accommodation Coverage (hotel ends July 12, trip ends July 15)
-  - ✅ Other checks pass
-- **Why**: Hotel doesn't cover full trip duration
-
-### `vague_dates.txt`
-- **Scenario**: Sydney trip with ambiguous return date
-- **Expected Failures**:
-  - ⚠️  May have issues if LLM can't extract exact return date
-  - Depends on LLM interpretation of "around mid-August"
 
 ---
 

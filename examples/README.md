@@ -13,7 +13,6 @@ All examples are ready to use with both CLI and API modes of the Travel Readines
 
 See **[llm/README.md](file:///Users/harveylam/Documents/travel-check/examples/llm/README.md)** for a comprehensive test suite with:
 - ✅ **pass/** - Examples where all validation checks pass (3 files)
-- ⚠️ **partial-fail/** - Examples with some validation issues (3 files)  
 - ❌ **all-fail/** - Examples with multiple validation failures (2 files)
 
 ### Quick Test

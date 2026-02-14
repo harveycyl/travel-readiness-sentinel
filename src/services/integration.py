@@ -48,40 +48,20 @@ def extraction_to_itinerary(extraction: ItineraryExtraction) -> Optional[Itinera
             total_duration_days=duration
         )
         
-        # Create flights if available
-        flights = []
-        if extraction.flights:
-            for idx, flight_segment in enumerate(extraction.flights):
-                if flight_segment.departure_date and flight_segment.origin and flight_segment.destination:
-                    # Arrival flight
-                    if idx == 0:
-                        flights.append(Flight(
-                            type="arrival",
-                            flight_number=f"EXTRACTED-{idx+1}",
-                            arrival_date=flight_segment.departure_date
-                        ))
-                    # Departure flight
-                    else:
-                        flights.append(Flight(
-                            type="departure",
-                            flight_number=f"EXTRACTED-{idx+1}",
-                            departure_date=flight_segment.departure_date
-                        ))
-        
-        # If no flights extracted, create default arrival/departure
-        if not flights:
-            flights = [
-                Flight(
-                    type="arrival",
-                    flight_number="EXTRACTED-ARRIVAL",
-                    arrival_date=start_date
-                ),
-                Flight(
-                    type="departure",
-                    flight_number="EXTRACTED-DEPARTURE",
-                    departure_date=end_date
-                )
-            ]
+        # Create default flights from dates
+        # (We simplified the extraction model to only capture dates, not flight segments)
+        flights = [
+            Flight(
+                type="arrival",
+                flight_number="EXTRACTED-ARRIVAL",
+                arrival_date=start_date
+            ),
+            Flight(
+                type="departure",
+                flight_number="EXTRACTED-DEPARTURE",
+                departure_date=end_date
+            )
+        ]
         
         # Create accommodation
         # Use hotel-specific dates if LLM extracted them, otherwise use trip dates

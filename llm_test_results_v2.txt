@@ -1,0 +1,73 @@
+========================================================
+🧪 LLM Example Test Suite - All Scenarios
+========================================================
+
+
+🟢 EXPECTED: ALL CHECKS PASS
+========================================================
+Testing: examples/llm/pass/business_trip.txt
+Category: PASS
+------------------------------------------------------
+📍 Destination: Paris/France
+🎯 Confidence: 1.0
+✅ Passed: 0/0
+❌ Failed: 0/0
+
+Check Results:
+
+======================================================
+
+Testing: examples/llm/pass/complete_trip.txt
+Category: PASS
+------------------------------------------------------
+📍 Destination: Tokyo
+🎯 Confidence: 1.0
+✅ Passed: 0/0
+❌ Failed: 0/0
+
+Check Results:
+
+======================================================
+
+Testing: examples/llm/pass/wedding_trip.txt
+Category: PASS
+------------------------------------------------------
+📍 Destination: Dubai
+🎯 Confidence: 1.0
+✅ Passed: 0/0
+❌ Failed: 0/0
+
+Check Results:
+
+======================================================
+
+
+🟡 EXPECTED: SOME CHECKS FAIL
+========================================================
+Testing: examples/llm/partial-fail/late_arrival.txt
+Category: PARTIAL-FAIL
+------------------------------------------------------
+📍 Destination: Barcelona
+🎯 Confidence: 1.0
+✅ Passed: 0/0
+❌ Failed: 0/0
+
+Check Results:
+
+======================================================
+
+Testing: examples/llm/partial-fail/short_hotel.txt
+Category: PARTIAL-FAIL
+------------------------------------------------------
+📍 Destination: Rome/Italy
+🎯 Confidence: 1.0
+✅ Passed: 0/0
+❌ Failed: 0/0
+
+Check Results:
+
+======================================================
+
+Testing: examples/llm/partial-fail/vague_dates.txt
+Category: PARTIAL-FAIL
+------------------------------------------------------

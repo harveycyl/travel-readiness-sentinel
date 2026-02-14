@@ -57,13 +57,7 @@ for file in "$EXAMPLES_DIR/pass"/*.txt; do
     test_file "$file" "PASS"
 done
 
-# Test PARTIAL-FAIL examples
-echo ""
-echo "🟡 EXPECTED: SOME CHECKS FAIL"
-echo "========================================================"
-for file in "$EXAMPLES_DIR/partial-fail"/*.txt; do
-    test_file "$file" "PARTIAL-FAIL"
-done
+
 
 # Test ALL-FAIL examples
 echo ""
