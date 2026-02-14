@@ -4,7 +4,9 @@
 set -e
 
 API_URL="http://localhost:8000/ai/extract-and-validate"
-EXAMPLES_DIR="examples/llm"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+EXAMPLES_DIR="$PROJECT_ROOT/examples/llm"
 
 echo "========================================================"
 echo "🧪 LLM Example Test Suite - All Scenarios"
@@ -42,7 +44,21 @@ test_file() {
     # Show individual check results
     echo ""
     echo "Check Results:"
-    echo "$response" | jq -r '.validation.checks[]? | "  \(if .passed then "✅" else "❌" end) \(.check_name): \(.message)"'
+    
+    # Check if we have any check results
+    check_count=$(echo "$response" | jq -r '.validation.checks | length')
+    
+    if [ "$check_count" -eq 0 ] || [ "$check_count" == "null" ]; then
+        echo "  ⚠️  Validation Skipped (Insufficient Data)"
+    else
+        echo "$response" | jq -r '.validation.checks[]? | "  \(if .passed then "✅" else "❌" end) \(.check_name): \(.message)"'
+    fi
+    
+    # Show validation note if exists
+    note=$(echo "$response" | jq -r '.validation.note // empty')
+    if [ ! -z "$note" ]; then
+        echo "  ℹ️  Note: $note"
+    fi
     
     echo ""
     echo "======================================================"
@@ -56,7 +72,6 @@ echo "========================================================"
 for file in "$EXAMPLES_DIR/pass"/*.txt; do
     test_file "$file" "PASS"
 done
-
 
 
 # Test ALL-FAIL examples

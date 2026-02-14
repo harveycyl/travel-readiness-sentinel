@@ -105,14 +105,25 @@ That's it! The interactive docs let you test the API directly in your browser.
 ## Features
 
 - ✅ **Date Alignment Validation** - Ensures flights match hotel bookings
-- � **Accommodation Coverage** - Verifies hotel covers entire trip duration
+- ✅ **Accommodation Coverage** - Verifies hotel covers entire trip duration
 - 🛫 **Exit Strategy Check** - Validates departure timing against trip end
-- � **Multiple Input Formats** - Excel (.xlsx) and YAML (.yaml)
+- ✅ **Multiple Input Formats** - Excel (.xlsx) and YAML (.yaml)
 - 🌐 **REST API** - FastAPI-powered endpoints with OpenAPI documentation
-- 🤖 **AI-Powered Extraction** - NEW! Extract travel info from unstructured text (emails, messages) using local LLM
-- � **File Upload Support** - Direct file validation via API
+- 🤖 **AI-Powered Extraction** - Extract travel info from unstructured text (emails, messages) using local LLM
+- ✅ **File Upload Support** - Direct file validation via API
 - 📝 **Structured Output** - Clear pass/fail results with detailed messages
 - 🐳 **Docker Ready** - Containerized deployment with Docker Compose
+
+---
+
+## 🤖 AI Capabilities
+
+### 1. Swappable AI Backend
+The system features a **zero-cost local development** pattern that seamlessly switches to enterprise cloud providers for production.
+
+- **Local**: Uses **Ollama** (Llama 3) for free, private, local testing.
+- **Production**: Switches to **Azure OpenAI** (GPT-4) via environment variables.
+- **No Code Changes**: The `LLMService` abstraction handles the switch automatically.
 
 ---
 
@@ -201,20 +212,16 @@ Works with: AWS ECS, Google Cloud Run, Azure Container Instances, Railway, Rende
 
 ```
 travel-readiness-sentinel/
-├── src/
-│   ├── __main__.py          # CLI entry point
-│   ├── api.py               # FastAPI application
-│   ├── core/                # Business logic
-│   │   ├── model.py         # Data models
-│   │   ├── validation.py    # Validation rules
-│   │   └── schemas.py       # API schemas
-│   └── ingestion/           # File parsers
-│       ├── excel.py         # Excel reader
-│       └── yaml.py          # YAML reader
-├── tests/                   # 53 automated tests
-├── examples/                # Sample itineraries
-├── Dockerfile               # Container definition
-└── docker-compose.yml       # Local development
+├── src/                     # Python FastAPI (Core Logic)
+│   ├── api.py               #   - API endpoints
+│   ├── core/                #   - Validation engine & Models
+│   └── services/            #   - LLM integration service
+├── tests/                   # Automated Python tests
+├── scripts/                 # Utility scripts
+├── examples/                # Sample data (LLM & Files)
+├── docs/                    # Architecture documentation
+├── Dockerfile               # Python API container
+└── docker-compose.yml       # Unified local stack
 ```
 
 ---
