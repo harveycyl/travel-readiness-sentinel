@@ -58,16 +58,42 @@ async def extract_and_validate(request: ExtractionRequest):
     This combines the new AI capabilities with existing deterministic validation.
     """
     try:
+        from src.services.integration import extraction_to_itinerary
+        from src.core.validation import run_all_checks
+        
         llm_service = get_llm_service()
         
         # Step 1: Extract
         extraction = await llm_service.extract_itinerary(request.text)
         
-        # Step 2: Validate (TODO: integrate with existing validation logic)
-        # For now, return extraction only
+        # Step 2: Convert to Itinerary model
+        itinerary = extraction_to_itinerary(extraction)
+        
+        if itinerary is None:
+            # Extraction didn't have enough data for validation
+            return ExtractionResponse(
+                extraction=extraction,
+                validation={"note": "Insufficient data for validation", "valid": False},
+                success=True
+            )
+        
+        # Step 3: Run existing validation logic
+        check_results = run_all_checks(itinerary)
+        
+        # Convert to validation response format
         validation_result = {
-            "note": "Validation integration coming in next phase",
-            "extracted_data": extraction.model_dump()
+            "destination": itinerary.trip_details.destination,
+            "total_checks": len(check_results),
+            "passed_checks": sum(1 for r in check_results if r.passed),
+            "failed_checks": sum(1 for r in check_results if not r.passed),
+            "checks": [
+                {
+                    "check_name": r.check_name,
+                    "passed": r.passed,
+                    "message": r.message
+                }
+                for r in check_results
+            ]
         }
         
         return ExtractionResponse(
@@ -79,6 +105,7 @@ async def extract_and_validate(request: ExtractionRequest):
     except Exception as e:
         logger.error(f"Extract-and-validate failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @router.get("/health")

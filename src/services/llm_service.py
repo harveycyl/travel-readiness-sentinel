@@ -49,13 +49,16 @@ class LLMService:
         self.api_key = api_key or os.getenv("LLM_API_KEY", "ollama")
         
         # Create OpenAI client
-        client = OpenAI(
+        self.raw_client = OpenAI(
             base_url=self.base_url,
             api_key=self.api_key
         )
         
         # Patch with instructor for structured output
-        self.client = instructor.from_openai(client)
+        self.client = instructor.from_openai(
+            self.raw_client,
+            mode=instructor.Mode.JSON  # Use JSON mode for better Ollama compatibility
+        )
         
         logger.info(
             f"Initialized LLM service - Model: {self.model_name}, "
@@ -151,8 +154,8 @@ Return a structured JSON object with:
             dict with health status
         """
         try:
-            # Simple test call
-            response = self.client.chat.completions.create(
+            # Use raw client for simple health check (no structured output needed)
+            response = self.raw_client.chat.completions.create(
                 model=self.model_name,
                 messages=[{"role": "user", "content": "Hello"}],
                 max_tokens=5

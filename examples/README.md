@@ -1,6 +1,51 @@
 # Travel Readiness Sentinel - Example Files
 
 This directory contains example files demonstrating different scenarios for the Travel Readiness Sentinel system.
+All examples are ready to use with both CLI and API modes of the Travel Readiness Sentinel.
+
+---
+
+## 🆕 Free Text Input (LLM Extraction)
+
+**New in Phase 1**: You can now submit **unstructured text** (like emails or messages) and the LLM will automatically extract travel information!
+
+### Example Text Files
+
+- **[sample_text_tokyo.txt](file:///Users/harveylam/Documents/travel-check/examples/sample_text_tokyo.txt)** - Casual travel plan description
+- **[sample_text_paris.txt](file:///Users/harveylam/Documents/travel-check/examples/sample_text_paris.txt)** - Email-style travel info
+
+### API Usage
+
+```bash
+# Extract structured data from free text
+curl -X POST http://localhost:8000/ai/extract \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Flying from San Francisco to Tokyo on March 15, 2026. Staying 10 days, hotel from March 15-25. US citizen, tourism."
+  }'
+
+# Extract AND validate in one call
+curl -X POST http://localhost:8000/ai/extract-and-validate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Flying from San Francisco to Tokyo on March 15, 2026. Staying 10 days, hotel from March 15-25. US citizen, tourism."
+  }'
+```
+
+### Test Script
+
+Run the included test script to see LLM extraction in action:
+
+```bash
+./examples/test_llm_api.sh
+```
+
+**What it does**:
+1. Sends unstructured text to `/ai/extract`
+2. LLM extracts: origin, destination, dates, duration, purpose
+3. Returns structured JSON ready for validation
+
+---
 
 ## 📁 Directory Structure
 

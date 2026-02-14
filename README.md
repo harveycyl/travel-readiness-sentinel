@@ -102,19 +102,17 @@ That's it! The interactive docs let you test the API directly in your browser.
 
 ---
 
-## 📊 Key Features
+## Features
 
-### For Users
-- 🌐 **RESTful API** - Standard HTTP endpoints, works with any client
-- 📤 **Multiple Input Formats** - JSON, YAML, or Excel files
-- 🔍 **Smart Validation** - Catches logical errors, not just data format issues
-- 📚 **Self-Documenting** - Interactive Swagger UI included
-
-### For Operations
-- 🐳 **Docker Ready** - One command deployment
-- 📈 **Production Monitoring** - Prometheus metrics built-in
-- 📝 **Structured Logging** - JSON logs with request IDs for tracing
-- ✅ **Health Checks** - Kubernetes/load balancer compatible
+- ✅ **Date Alignment Validation** - Ensures flights match hotel bookings
+- � **Accommodation Coverage** - Verifies hotel covers entire trip duration
+- 🛫 **Exit Strategy Check** - Validates departure timing against trip end
+- � **Multiple Input Formats** - Excel (.xlsx) and YAML (.yaml)
+- 🌐 **REST API** - FastAPI-powered endpoints with OpenAPI documentation
+- 🤖 **AI-Powered Extraction** - NEW! Extract travel info from unstructured text (emails, messages) using local LLM
+- � **File Upload Support** - Direct file validation via API
+- 📝 **Structured Output** - Clear pass/fail results with detailed messages
+- 🐳 **Docker Ready** - Containerized deployment with Docker Compose
 
 ---
 
