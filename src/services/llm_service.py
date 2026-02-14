@@ -74,8 +74,7 @@ class LLMService:
         """
         Extract structured itinerary from unstructured text.
         
-        Uses retry mechanism (3 attempts) to handle occasional JSON
-        generation failures from smaller local models.
+        Uses direct LLM call with JSON parsing (bypasses instructor for simplicity).
         
         Args:
             text: Unstructured travel information (email, message, etc.)
@@ -90,60 +89,121 @@ class LLMService:
         try:
             logger.info(f"Extracting itinerary from text (length: {len(text)})")
             
-            # Create the prompt
+            # Create the prompt for JSON extraction
             system_prompt = """You are a travel itinerary extraction assistant.
-Extract structured travel information from the provided text.
-Be conservative with confidence scores - only use high confidence if information is explicit.
-If information is not mentioned, use null/none rather than guessing."""
+Extract structured travel information and return ONLY a valid JSON object.
+Be conservative with confidence scores - only use high confidence if information is explicit."""
 
-            user_prompt = f"""Extract travel information from this text:
+            user_prompt = f"""Extract travel information from this text and return ONLY a JSON object:
 
 {text}
 
-Return a structured JSON object with:
-- origin and destination (countries or cities)
-- dates (in YYYY-MM-DD format)
-- trip duration if mentioned
-- purpose of travel
-- traveler's nationality if mentioned
-- flight segments if mentioned
-- any documents mentioned
-- confidence score (0.0 to 1.0)"""
+Required JSON format (use null for missing fields):
+{{
+  "origin": "string or null",
+  "destination": "string or null",
+  "departure_date": "YYYY-MM-DD or null",
+  "return_date": "YYYY-MM-DD or null",
+  "duration_days": number or null,
+  "purpose": "string or null",
+  "nationality": "string or null",
+  "confidence": 0.0 to 1.0
+}}
+
+Return ONLY the JSON, no explanation."""
             
-            # Call LLM with structured output
-            extraction = self.client.chat.completions.create(
+            # Call LLM directly (no instructor)
+            response = self.raw_client.chat.completions.create(
                 model=self.model_name,
-                response_model=ItineraryExtraction,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
                 ],
-                temperature=0.1,  # Low temperature for consistent extraction
-                max_tokens=1000
+                temperature=0.1,
+                max_tokens=500
             )
             
-            # Add raw text snippet for debugging
-            extraction.raw_text_snippet = text[:500] if len(text) > 500 else text
+            llm_output = response.choices[0].message.content
+            logger.info(f"LLM raw output: {llm_output[:200]}")
+            
+            # Parse JSON from response
+            import json
+            import re
+            
+            # Extract JSON from potential markdown code blocks
+            if "```json" in llm_output:
+                json_str = llm_output.split("```json")[1].split("```")[0].strip()
+            elif "```" in llm_output:
+                json_str = llm_output.split("```")[1].split("```")[0].strip()
+            elif "{" in llm_output and "}" in llm_output:
+                start = llm_output.find("{")
+                end = llm_output.rfind("}") + 1
+                json_str = llm_output[start:end]
+            else:
+                json_str = llm_output
+            
+            # Parse to dict
+            data = json.loads(json_str)
+            
+            # Create ItineraryExtraction from parsed data
+            extraction = ItineraryExtraction(
+                origin=data.get("origin"),
+                destination=data.get("destination"),
+                departure_date=data.get("departure_date"),
+                return_date=data.get("return_date"),
+                duration_days=data.get("duration_days"),
+                purpose=data.get("purpose"),
+                nationality=data.get("nationality"),
+                # NORMAL CASE: Confidence comes from LLM's JSON response
+                # If LLM doesn't include "confidence" field, default to 0.5
+                confidence=data.get("confidence", 0.5),
+                raw_text_snippet=text[:500] if len(text) > 500 else text
+            )
             
             logger.info(
-                f"Successfully extracted itinerary - "
-                f"Confidence: {extraction.confidence:.2f}, "
+                f"✓ LLM extraction SUCCESS - "
+                f"Destination: {extraction.destination}, "
                 f"Origin: {extraction.origin}, "
-                f"Destination: {extraction.destination}"
+                f"Dates: {extraction.departure_date} to {extraction.return_date or 'N/A'}, "
+                f"Duration: {extraction.duration_days or 'N/A'} days, "
+                f"Confidence: {extraction.confidence:.2f} (from LLM)"
             )
+            
+            # Log what fields are missing (important for debugging)
+            missing_fields = []
+            if not extraction.origin:
+                missing_fields.append("origin")
+            if not extraction.return_date:
+                missing_fields.append("return_date")
+            if not extraction.duration_days:
+                missing_fields.append("duration_days")
+            if not extraction.purpose:
+                missing_fields.append("purpose")
+            if not extraction.nationality:
+                missing_fields.append("nationality")
+            
+            if missing_fields:
+                logger.warning(f"Missing optional fields: {', '.join(missing_fields)}")
             
             return extraction
             
-        except ValidationError as e:
-            logger.error(f"LLM output validation failed: {e}")
-            # Return low-confidence extraction on validation failure
+        except json.JSONDecodeError as e:
+            # ERROR CASE: LLM returned invalid JSON
+            logger.error(f"❌ Failed to parse JSON from LLM output: {e}")
+            logger.error(f"LLM output was: {llm_output[:500]}")
             return ItineraryExtraction(
-                confidence=0.1,
+                confidence=None,  # No confidence score - extraction failed!
                 raw_text_snippet=text[:500]
             )
-            
+        except ValidationError as e:
+            # ERROR CASE: JSON was valid but didn't match our model
+            logger.error(f"❌ LLM output validation failed: {e}")
+            return ItineraryExtraction(
+                confidence=None,  # No confidence score - extraction failed!
+                raw_text_snippet=text[:500]
+            )
         except Exception as e:
-            logger.error(f"LLM extraction failed: {e}")
+            logger.error(f"❌ LLM extraction failed: {e}")
             raise
     
     def health_check(self) -> dict:

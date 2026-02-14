@@ -57,11 +57,11 @@ class ItineraryExtraction(BaseModel):
         description="Any documents mentioned in the text"
     )
     
-    confidence: float = Field(
+    confidence: Optional[float] = Field(
         default=0.5,
         ge=0.0,
         le=1.0,
-        description="Extraction confidence score (0-1)"
+        description="Extraction confidence score (0-1). None if extraction failed."
     )
     
     raw_text_snippet: Optional[str] = Field(
@@ -94,13 +94,25 @@ class ItineraryExtraction(BaseModel):
 class ExtractionRequest(BaseModel):
     """Request model for the extraction endpoint."""
     
-    text: str = Field(..., description="Unstructured text containing travel information", min_length=10)
+    text: str = Field(
+        ..., 
+        description="Unstructured text containing travel information (email, message, etc.)", 
+        min_length=10
+    )
     
     class Config:
         json_schema_extra = {
-            "example": {
-                "text": "I'm flying from San Francisco to Tokyo on March 15, 2026. I'll be staying for 10 days for tourism. I'm a US citizen."
-            }
+            "examples": [
+                {
+                    "text": "I'm flying from San Francisco to Tokyo on March 15, 2026, and coming back on March 25. I've booked my hotel from March 15 to March 25. US citizen, traveling for tourism."
+                },
+                {
+                    "text": "Flying from NYC to Paris on April 1st, 2026. I'll stay there for 2 weeks (returning April 15th). Hotel reservation is from April 1 through April 15. This is for a business trip. I'm a Canadian citizen."
+                },
+                {
+                    "text": "Hey! Just got my tickets. Departing London for Dubai on May 10, back on May 20. Staying at Burj Al Arab the whole time. It's for a wedding."
+                }
+            ]
         }
 
 

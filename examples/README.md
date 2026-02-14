@@ -11,37 +11,23 @@ All examples are ready to use with both CLI and API modes of the Travel Readines
 
 ### Example Text Files
 
-- **[sample_text_tokyo.txt](file:///Users/harveylam/Documents/travel-check/examples/sample_text_tokyo.txt)** - Casual travel plan description
-- **[sample_text_paris.txt](file:///Users/harveylam/Documents/travel-check/examples/sample_text_paris.txt)** - Email-style travel info
+See **[llm/README.md](file:///Users/harveylam/Documents/travel-check/examples/llm/README.md)** for a comprehensive test suite with:
+- ✅ **pass/** - Examples where all validation checks pass (3 files)
+- ⚠️ **partial-fail/** - Examples with some validation issues (3 files)  
+- ❌ **all-fail/** - Examples with multiple validation failures (2 files)
 
-### API Usage
+### Quick Test
 
 ```bash
-# Extract structured data from free text
-curl -X POST http://localhost:8000/ai/extract \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Flying from San Francisco to Tokyo on March 15, 2026. Staying 10 days, hotel from March 15-25. US citizen, tourism."
-  }'
-
-# Extract AND validate in one call
+# Test a passing example
 curl -X POST http://localhost:8000/ai/extract-and-validate \
   -H "Content-Type: application/json" \
-  -d '{
-    "text": "Flying from San Francisco to Tokyo on March 15, 2026. Staying 10 days, hotel from March 15-25. US citizen, tourism."
-  }'
-```
-
-### Test Script
-
-Run the included test script to see LLM extraction in action:
-
-```bash
-./examples/test_llm_api.sh
+  -d "{\"text\": \"$(cat examples/llm/pass/complete_trip.txt)\"}" \
+  | python3 -m json.tool
 ```
 
 **What it does**:
-1. Sends unstructured text to `/ai/extract`
+1. Sends unstructured text to `/ai/extract-and-validate`
 2. LLM extracts: origin, destination, dates, duration, purpose
 3. Returns structured JSON ready for validation
 
