@@ -304,8 +304,30 @@ docker run -p 8000:8000 \
   trs-api
 ```
 
+### Kubernetes (Production Deployment)
+```bash
+# Development environment (1 replica, local Ollama)
+kubectl apply -k infrastructure/kubernetes/overlays/dev
+
+# Production environment (3 replicas, Azure OpenAI)
+kubectl apply -k infrastructure/kubernetes/overlays/prod
+```
+
+### Cloud Infrastructure (Terraform)
+```bash
+# Provision Azure AKS cluster
+cd infrastructure/terraform/environments/prod
+terraform init
+terraform apply
+
+# Get cluster credentials
+az aks get-credentials --resource-group travel-sentinel-prod-rg --name travel-sentinel-prod-aks
+```
+
 ### Cloud Platforms
-Works with: AWS ECS, Google Cloud Run, Azure Container Instances, Railway, Render
+Works with: AWS EKS, Azure AKS, Google GKE, AWS ECS, Google Cloud Run, Azure Container Instances, Railway, Render
+
+**See**: `infrastructure/README.md` for detailed deployment guide
 
 ---
 
