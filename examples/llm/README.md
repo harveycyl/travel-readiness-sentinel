@@ -1,116 +1,191 @@
-# LLM Example Test Suite
+# LLM Confidence-Based Processing Matrix - Test Examples
 
-This directory contains example text inputs for testing the LLM extraction and validation pipeline.
+This directory contains test cases for the confidence-based processing logic.
 
-## 📁 Directory Structure
+## Processing Matrix
 
+| Confidence | Schema | Action | Example |
+|------------|--------|--------|---------|
+| **High (≥0.7)** | ✅ Valid & Complete | ✅ Process | `high-conf-valid/` |
+| **High (≥0.7)** | ⚠️ Missing Fields | ⚠️ Reject with help | `high-conf-missing/` |
+| **Low (<0.7)** | Any | 🛑 Block immediately | `low-conf-blocked/` |
+
+---
+
+## Test Cases
+
+### ✅ Case 1: High Confidence + Valid Schema (Happy Path)
+
+**Files**: `high-conf-valid/01-clear-plan.txt`, `02-natural-language.txt`
+
+**Input characteristics**:
+- Clear destination
+- Specific dates (YYYY-MM-DD or unambiguous)
+- Explicit hotel dates
+- LLM confidence: ≥0.7
+
+**Expected behavior**:
+```json
+{
+  "extraction": {
+    "destination": "Paris",
+    "departure_date": "2026-05-01",
+    "return_date": "2026-05-10",
+    "hotel_check_in": "2026-05-01",
+    "hotel_check_out": "2026-05-10",
+    "confidence": 0.95
+  },
+  "validation": {
+    "total_checks": 3,
+    "passed_checks": 3,
+    "failed_checks": 0,
+    "confidence": 0.95,
+    "checks": [...]
+  },
+  "success": true
+}
 ```
-examples/llm/
-├── pass/              ✅ All 3 validation checks pass
-└── all-fail/          ❌ All or most validation checks fail
-```
 
----
-
-## ✅ Pass Examples (All Checks Pass)
-
-### `complete_trip.txt`
-- **Scenario**: Well-planned Tokyo vacation
-- **Expected Result**: ✅✅✅ All checks pass
-- **Why**: Flight dates match hotel dates, hotel covers full trip duration
-
-### `wedding_trip.txt`  
-- **Scenario**: Dubai wedding trip
-- **Expected Result**: ✅✅✅ All checks pass
-- **Why**: Perfect date alignment
-
-### `business_trip.txt`
-- **Scenario**: Paris business trip
-- **Expected Result**: ✅✅✅ All checks pass
-- **Why**: All dates properly aligned
-
----
-
-## ❌ All Fail Examples (Multiple/All Checks Fail)
-
-### `misaligned_trip.txt`
-- **Scenario**: Thailand trip with completely misaligned dates
-- **Expected Failures**:
-  - ❌ Arrival Date Alignment (flight Sept 5, hotel Sept 8)
-  - ❌ Accommodation Coverage (hotel Sept 8-12, trip Sept 5-10)
-  - ❌ Exit Strategy Alignment (hotel ends Sept 12, flight departs Sept 10)
-- **Why**: Poor planning - dates don't align at all
-
-### `vague_planning.txt`
-- **Scenario**: Iceland trip in early planning stage
-- **Expected Failures**:
-  - ❌ Insufficient data for validation
-  - LLM will extract very little concrete information
-  - Low confidence score expected
-- **Why**: No specific dates, no confirmed bookings
-
----
-
-## 🧪 How to Test
-
-### Test Single File
+**Test command**:
 ```bash
 curl -X POST http://localhost:8000/ai/extract-and-validate \
   -H "Content-Type: application/json" \
-  -d "{\"text\": \"$(cat examples/llm/pass/complete_trip.txt)\"}" \
-  | python3 -m json.tool
+  -d "{\"text\": \"$(cat examples/llm/high-conf-valid/01-clear-plan.txt)\"}" | jq
 ```
 
-### Test All Pass Examples
-```bash
-for file in examples/llm/pass/*.txt; do
-  echo "Testing: $file"
-  curl -s -X POST http://localhost:8000/ai/extract-and-validate \
-    -H "Content-Type: application/json" \
-    -d "{\"text\": \"$(cat $file)\"}" \
-    | python3 -m json.tool | grep -E "(passed|failed)_checks"
-  echo "---"
-done
+---
+
+### ⚠️ Case 2: High Confidence + Missing Fields
+
+**Files**: `high-conf-missing/01-vague-dates.txt`, `02-no-destination.txt`
+
+**Input characteristics**:
+- Destination clear BUT dates vague ("next month")
+- OR dates clear BUT destination missing
+- LLM confidence: ≥0.7 (it understands the text, just can't extract specifics)
+
+**Expected behavior**:
+```json
+{
+  "extraction": {
+    "destination": "Barcelona",
+    "departure_date": null,
+    "return_date": null,
+    "confidence": 0.75
+  },
+  "validation": {
+    "note": "Missing required information: departure date, return date. Please provide these details.",
+    "valid": false,
+    "missing_fields": ["departure date", "return date"],
+    "confidence": 0.75
+  },
+  "success": true
+}
 ```
 
-### Test Partial Fail Examples
+**Test command**:
 ```bash
-for file in examples/llm/partial-fail/*.txt; do
+curl -X POST http://localhost:8000/ai/extract-and-validate \
+  -H "Content-Type: application/json" \
+  -d "{\"text\": \"$(cat examples/llm/high-conf-missing/01-vague-dates.txt)\"}" | jq
+```
+
+---
+
+### 🛑 Case 3: Low Confidence (Block Immediately)
+
+**Files**: `low-conf-blocked/01-very-vague.txt`, `02-ambiguous-context.txt`
+
+**Input characteristics**:
+- Extremely vague ("maybe", "thinking about")
+- No concrete details
+- Ambiguous context (business vs personal)
+- LLM confidence: <0.7
+
+**Expected behavior**:
+```json
+{
+  "extraction": {
+    "destination": null,
+    "departure_date": null,
+    "return_date": null,
+    "confidence": 0.3
+  },
+  "validation": {
+    "note": "Low confidence (0.30). Cannot reliably extract travel information. Please provide clearer details.",
+    "valid": false,
+    "blocked": true,
+    "reason": "confidence_too_low"
+  },
+  "success": true
+}
+```
+
+**Test command**:
+```bash
+curl -X POST http://localhost:8000/ai/extract-and-validate \
+  -H "Content-Type: application/json" \
+  -d "{\"text\": \"$(cat examples/llm/low-conf-blocked/01-very-vague.txt)\"}" | jq
+```
+
+---
+
+## Why This Matters
+
+### The Problem with "Just Trust the LLM"
+❌ LLMs hallucinate - might confidently return wrong dates
+❌ Schema validation alone isn't enough - model can be valid but useless
+❌ Users need actionable feedback, not silent failures
+
+### Our Solution
+✅ **Confidence threshold**: Block if LLM isn't sure
+✅ **Field validation**: Even if confident, check for required data
+✅ **Helpful errors**: Tell users exactly what's missing
+
+---
+
+## Running the Test Suite
+
+### Automated Test
+```bash
+# Run all 6 examples and compare against expected behavior
+python scripts/test_confidence_matrix.py
+```
+
+### Manual Testing
+```bash
+# Start services
+cd infrastructure/docker
+docker-compose up
+
+# Test each scenario
+for file in examples/llm/**/*.txt; do
   echo "Testing: $file"
-  curl -s -X POST http://localhost:8000/ai/extract-and-validate \
+  curl -X POST http://localhost:8000/ai/extract-and-validate \
     -H "Content-Type: application/json" \
-    -d "{\"text\": \"$(cat $file)\"}" \
-    | python3 -m json.tool | grep -A10 "checks"
+    -d "{\"text\": \"$(cat $file)\"}" | jq '.validation'
   echo "---"
 done
 ```
 
 ---
 
-## 📊 What to Look For
+## Expected Results Summary
 
-### Successful Extraction
-- `confidence`: 0.7-0.9 (LLM is confident)
-- All required fields populated (origin, destination, dates)
-- Validation runs with clear pass/fail results
-
-### Partial Success
-- `confidence`: 0.5-0.7 (LLM somewhat confident)
-- Some fields missing (e.g., `return_date` may be null)
-- Validation identifies specific alignment issues
-
-### Failure
-- `confidence`: null or very low
-- Key fields missing
-- "Insufficient data for validation" message
+| File | Destination | Dates | Confidence | Result |
+|------|-------------|-------|------------|--------|
+| `01-clear-plan.txt` | Paris ✅ | 2026-05-01 to 05-10 ✅ | 0.95 | ✅ Process |
+| `02-natural-language.txt` | Tokyo ✅ | 2026-04-01 to 04-10 ✅ | 0.90 | ✅ Process |
+| `01-vague-dates.txt` | Barcelona ✅ | ❌ Missing | 0.75 | ⚠️ Reject (missing dates) |
+| `02-no-destination.txt` | ❌ Missing | 2026-06-05 ✅ | 0.70 | ⚠️ Reject (missing dest) |
+| `01-very-vague.txt` | ❌ Unclear | ❌ Unclear | 0.30 | 🛑 Block (low conf) |
+| `02-ambiguous-context.txt` | NYC/London? | Q3 2026? | 0.45 | 🛑 Block (low conf) |
 
 ---
 
-## 💡 Key Insights
+## Production Considerations
 
-These examples demonstrate:
-
-1. **LLM Strengths**: Extracts explicit dates and locations well
-2. **LLM Limitations**: Struggles with vague language ("around mid-August")
-3. **Validation Value**: Catches date misalignments even when LLM extracts successfully
-4. **Integration Working**: LLM extraction → validation → clear pass/fail results
+1. **Confidence threshold (0.7)**: Tuned based on testing, adjust if needed
+2. **Required fields**: destination + departure_date minimum
+3. **Error messages**: User-facing, actionable
+4. **Monitoring**: Log confidence scores for analysis

@@ -1,0 +1,5 @@
+Flying to Paris on May 1st, 2026, returning on May 10th.
+Hotel: Park Hyatt Paris, check-in May 1st, check-out May 10th.
+Flight: AF123 arriving May 1, departing flight AF456 on May 10.
+
+This is a clear, unambiguous travel plan with all required information.

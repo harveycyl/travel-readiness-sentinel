@@ -51,11 +51,12 @@ async def extract_and_validate(request: ExtractionRequest):
     """
     Extract itinerary and validate travel requirements.
     
-    Two-step process:
-    1. Extract structured data from text (using LLM)
-    2. Validate against travel requirements (using existing logic)
+    Uses a confidence-based processing matrix:
+    - ✅ High confidence (≥0.7) + valid schema → Process
+    - ⚠️  High confidence + missing fields → Reject with helpful message
+    - 🛑 Low confidence (<0.7) → Block immediately (prevent hallucinations)
     
-    This combines the new AI capabilities with existing deterministic validation.
+    This ensures AI output is both structurally valid AND reliable.
     """
     try:
         from src.services.integration import extraction_to_itinerary
@@ -63,29 +64,54 @@ async def extract_and_validate(request: ExtractionRequest):
         
         llm_service = get_llm_service()
         
-        # Step 1: Extract
+        # Step 1: Extract with LLM
         extraction = await llm_service.extract_itinerary(request.text)
         
-        # Step 2: Convert to Itinerary model
+        # Step 2: Confidence Check - Block low confidence immediately
+        CONFIDENCE_THRESHOLD = 0.7
+        if extraction.confidence < CONFIDENCE_THRESHOLD:
+            logger.warning(f"Low confidence extraction blocked: {extraction.confidence:.2f}")
+            return ExtractionResponse(
+                extraction=extraction,
+                validation={
+                    "note": f"Low confidence ({extraction.confidence:.2f}). Cannot reliably extract travel information. Please provide clearer details.",
+                    "valid": False,
+                    "blocked": True,
+                    "reason": "confidence_too_low"
+                },
+                success=True
+            )
+        
+        # Step 3: Convert to Itinerary model (checks for required fields)
         itinerary = extraction_to_itinerary(extraction)
         
+        # Step 4: High Confidence + Missing Fields → Helpful rejection
         if itinerary is None:
-            # Extraction didn't have enough data for validation
+            # LLM was confident but missing critical fields
             missing = []
             if not extraction.destination or extraction.destination.lower() == "null":
                 missing.append("destination")
             if not extraction.departure_date or extraction.departure_date.lower() == "null":
                 missing.append("departure date")
+            if not extraction.return_date or extraction.return_date.lower() == "null":
+                missing.append("return date")
                 
-            error_msg = f"Insufficient data for validation. Missing: {', '.join(missing)}." if missing else "Insufficient data for validation."
+            error_msg = f"Missing required information: {', '.join(missing)}. Please provide these details." if missing else "Insufficient data for validation."
             
+            logger.info(f"High confidence ({extraction.confidence:.2f}) but missing fields: {missing}")
             return ExtractionResponse(
                 extraction=extraction,
-                validation={"note": error_msg, "valid": False},
+                validation={
+                    "note": error_msg,
+                    "valid": False,
+                    "missing_fields": missing,
+                    "confidence": extraction.confidence
+                },
                 success=True
             )
         
-        # Step 3: Run existing validation logic
+        # Step 5: ✅ High Confidence + Valid Schema → Process!
+        logger.info(f"Processing extraction with confidence {extraction.confidence:.2f}")
         check_results = run_all_checks(itinerary)
         
         # Convert to validation response format
@@ -94,6 +120,7 @@ async def extract_and_validate(request: ExtractionRequest):
             "total_checks": len(check_results),
             "passed_checks": sum(1 for r in check_results if r.passed),
             "failed_checks": sum(1 for r in check_results if not r.passed),
+            "confidence": extraction.confidence,
             "checks": [
                 {
                     "check_name": r.check_name,

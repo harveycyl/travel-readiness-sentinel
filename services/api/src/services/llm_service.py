@@ -86,6 +86,11 @@ class LLMService:
             ValidationError: If LLM output doesn't match schema after retries
             Exception: If LLM service is unavailable
         """
+        import json
+        import re
+        
+        llm_output = ""  # Declare here so it's accessible in except blocks
+        
         try:
             logger.info(f"Extracting itinerary from text (length: {len(text)})")
             
@@ -126,10 +131,6 @@ CRITICAL:
             llm_output = response.choices[0].message.content
             logger.info(f"LLM raw output: {llm_output[:200]}")
             
-            # Parse JSON from response
-            import json
-            import re
-            
             # Extract JSON from potential markdown code blocks
             if "```json" in llm_output:
                 json_str = llm_output.split("```json")[1].split("```")[0].strip()
@@ -145,17 +146,13 @@ CRITICAL:
             # Parse to dict
             data = json.loads(json_str)
             
-            # Create ItineraryExtraction from parsed data
+            # Create ItineraryExtraction from parsed data (matching the actual model fields!)
             extraction = ItineraryExtraction(
-                origin=data.get("origin"),
                 destination=data.get("destination"),
                 departure_date=data.get("departure_date"),
                 return_date=data.get("return_date"),
-                duration_days=data.get("duration_days"),
-                purpose=data.get("purpose"),
-                nationality=data.get("nationality"),
-                # NORMAL CASE: Confidence comes from LLM's JSON response
-                # If LLM doesn't include "confidence" field, default to 0.5
+                hotel_check_in=data.get("hotel_check_in"),
+                hotel_check_out=data.get("hotel_check_out"),
                 confidence=data.get("confidence", 0.5),
                 raw_text_snippet=text[:500] if len(text) > 500 else text
             )
@@ -189,19 +186,23 @@ CRITICAL:
             logger.error(f"❌ Failed to parse JSON from LLM output: {e}")
             logger.error(f"LLM output was: {llm_output[:500]}")
             return ItineraryExtraction(
-                confidence=None,  # No confidence score - extraction failed!
+                confidence=0.0,  # No confidence score - extraction failed!
                 raw_text_snippet=text[:500]
             )
         except ValidationError as e:
             # ERROR CASE: JSON was valid but didn't match our model
             logger.error(f"❌ LLM output validation failed: {e}")
             return ItineraryExtraction(
-                confidence=None,  # No confidence score - extraction failed!
+                confidence=0.0,  # No confidence score - extraction failed!
                 raw_text_snippet=text[:500]
             )
         except Exception as e:
             logger.error(f"❌ LLM extraction failed: {e}")
-            raise
+            logger.error(f"LLM output was: {llm_output[:500] if llm_output else 'N/A'}")
+            return ItineraryExtraction(
+                confidence=0.0,
+                raw_text_snippet=text[:500]
+            )
     
     def health_check(self) -> dict:
         """

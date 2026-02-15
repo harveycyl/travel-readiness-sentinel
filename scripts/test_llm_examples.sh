@@ -1,86 +1,181 @@
 #!/bin/bash
-# Test all LLM examples and display validation results
+# Test LLM Confidence-Based Processing Matrix
+# Tests all 3 scenarios: high-conf-valid, high-conf-missing, low-conf-blocked
 
 set -e
 
-API_URL="http://localhost:8000/ai/extract-and-validate"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-EXAMPLES_DIR="$PROJECT_ROOT/examples/llm"
+API_URL="${API_URL:-http://localhost:8000}"
+EXAMPLES_DIR="examples/llm"
 
-echo "========================================================"
-echo "🧪 LLM Example Test Suite - All Scenarios"
-echo "========================================================"
+# Colors
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}LLM Confidence Matrix Test Suite${NC}"
+echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Function to test a file and extract results
+# Check if API is running
+echo -e "${BLUE}Checking API availability...${NC}"
+if ! curl -s "${API_URL}/health" > /dev/null 2>&1; then
+    echo -e "${RED}❌ API not reachable at ${API_URL}${NC}"
+    echo -e "${YELLOW}Start the API first: docker-compose up${NC}"
+    exit 1
+fi
+echo -e "${GREEN}✅ API is running${NC}"
+echo ""
+
+PASSED=0
+FAILED=0
+
+# Function to test a file
 test_file() {
     local file=$1
-    local category=$2
+    local expected_scenario=$2
     
-    echo "Testing: $file"
-    echo "Category: $category"
-    echo "------------------------------------------------------"
+    echo -e "${BLUE}──────────────────────────────────────${NC}"
+    echo -e "${BLUE}Testing: $(basename $file)${NC}"
+    echo "Scenario: $expected_scenario"
+    echo ""
     
-    # Send request and extract key info
-    response=$(cat "$file" | jq -Rs '{"text": .}' | \
-        curl -s -X POST "$API_URL" \
+    # Read file content
+    TEXT=$(cat "$file")
+    
+    # Call API
+    # Call API uses jq to construct proper JSON
+    RESPONSE=$(jq -n --arg t "$TEXT" '{"text": $t}' | curl -s -X POST "${API_URL}/ai/extract-and-validate" \
         -H "Content-Type: application/json" \
         -d @-)
     
-    # Extract validation summary
-    destination=$(echo "$response" | jq -r '.extraction.destination // "N/A"')
-    confidence=$(echo "$response" | jq -r '.extraction.confidence // "N/A"')
-    passed=$(echo "$response" | jq -r '.validation.passed_checks // 0')
-    failed=$(echo "$response" | jq -r '.validation.failed_checks // 0')
-    total=$(echo "$response" | jq -r '.validation.total_checks // 0')
+    # Extract key fields
+    CONFIDENCE=$(echo "$RESPONSE" | jq -r '.extraction.confidence // 0')
+    DESTINATION=$(echo "$RESPONSE" | jq -r '.extraction.destination // "null"')
+    DEPARTURE=$(echo "$RESPONSE" | jq -r '.extraction.departure_date // "null"')
+    RETURN=$(echo "$RESPONSE" | jq -r '.extraction.return_date // "null"')
     
-    # Display summary
-    echo "📍 Destination: $destination"
-    echo "🎯 Confidence: $confidence"
-    echo "✅ Passed: $passed/$total"
-    echo "❌ Failed: $failed/$total"
+    # Validation results
+    VALID=$(echo "$RESPONSE" | jq -r '.validation.valid // false')
+    BLOCKED=$(echo "$RESPONSE" | jq -r '.validation.blocked // false')
+    PASSED_CHECKS=$(echo "$RESPONSE" | jq -r '.validation.passed_checks // 0')
+    TOTAL_CHECKS=$(echo "$RESPONSE" | jq -r '.validation.total_checks // 0')
     
-    # Show individual check results
+    echo "Extraction:"
+    echo "  Confidence: $CONFIDENCE"
+    echo "  Destination: $DESTINATION"
+    echo "  Dates: $DEPARTURE → $RETURN"
     echo ""
-    echo "Check Results:"
+    echo "Validation:"
+    echo "  Valid: $VALID"
+    echo "  Blocked: $BLOCKED"
+    echo "  Checks: $PASSED_CHECKS/$TOTAL_CHECKS passed"
+    echo ""
     
-    # Check if we have any check results
-    check_count=$(echo "$response" | jq -r '.validation.checks | length')
+    # Verify expectations based on scenario
+    SUCCESS=true
     
-    if [ "$check_count" -eq 0 ] || [ "$check_count" == "null" ]; then
-        echo "  ⚠️  Validation Skipped (Insufficient Data)"
+    case $expected_scenario in
+        "high-conf-valid")
+            # Should have: high confidence, all fields, passed validation
+            if (( $(echo "$CONFIDENCE < 0.7" | bc -l) )); then
+                echo -e "${RED}❌ FAIL: Confidence too low ($CONFIDENCE < 0.7)${NC}"
+                SUCCESS=false
+            fi
+            if [ "$DESTINATION" = "null" ] || [ "$DEPARTURE" = "null" ] || [ "$RETURN" = "null" ]; then
+                echo -e "${RED}❌ FAIL: Missing required fields${NC}"
+                SUCCESS=false
+            fi
+            if [ "$PASSED_CHECKS" -eq 0 ] || [ "$TOTAL_CHECKS" -eq 0 ]; then
+                echo -e "${RED}❌ FAIL: No validation checks ran${NC}"
+                SUCCESS=false
+            fi
+            if [ "$BLOCKED" = "true" ]; then
+                echo -e "${RED}❌ FAIL: Should not be blocked${NC}"
+                SUCCESS=false
+            fi
+            ;;
+            
+        "high-conf-missing")
+            # Should have: high confidence but validation rejected due to missing fields
+            if (( $(echo "$CONFIDENCE < 0.7" | bc -l) )); then
+                echo -e "${RED}❌ FAIL: Confidence too low ($CONFIDENCE < 0.7)${NC}"
+                SUCCESS=false
+            fi
+            if [ "$VALID" = "true" ]; then
+                echo -e "${RED}❌ FAIL: Should be rejected (missing fields)${NC}"
+                SUCCESS=false
+            fi
+            if [ "$BLOCKED" = "true" ]; then
+                echo -e "${RED}❌ FAIL: Should be rejected, not blocked${NC}"
+                SUCCESS=false
+            fi
+            ;;
+            
+        "low-conf-blocked")
+            # Should have: low confidence and blocked immediately
+            if (( $(echo "$CONFIDENCE >= 0.7" | bc -l) )); then
+                echo -e "${RED}❌ FAIL: Confidence too high ($CONFIDENCE >= 0.7)${NC}"
+                SUCCESS=false
+            fi
+            if [ "$BLOCKED" != "true" ]; then
+                echo -e "${RED}❌ FAIL: Should be blocked${NC}"
+                SUCCESS=false
+            fi
+            ;;
+    esac
+    
+    if [ "$SUCCESS" = true ]; then
+        echo -e "${GREEN}✅ PASS${NC}"
+        ((PASSED++))
     else
-        echo "$response" | jq -r '.validation.checks[]? | "  \(if .passed then "✅" else "❌" end) \(.check_name): \(.message)"'
+        echo -e "${RED}❌ FAIL${NC}"
+        ((FAILED++))
     fi
-    
-    # Show validation note if exists
-    note=$(echo "$response" | jq -r '.validation.note // empty')
-    if [ ! -z "$note" ]; then
-        echo "  ℹ️  Note: $note"
-    fi
-    
-    echo ""
-    echo "======================================================"
     echo ""
 }
 
-# Test PASS examples
+# Test all scenarios
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Scenario 1: High Confidence + Valid${NC}"
+echo -e "${BLUE}========================================${NC}"
 echo ""
-echo "🟢 EXPECTED: ALL CHECKS PASS"
-echo "========================================================"
-for file in "$EXAMPLES_DIR/pass"/*.txt; do
-    test_file "$file" "PASS"
+for file in $EXAMPLES_DIR/high-conf-valid/*.txt; do
+    test_file "$file" "high-conf-valid"
 done
 
-
-# Test ALL-FAIL examples
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Scenario 2: High Confidence + Missing${NC}"
+echo -e "${BLUE}========================================${NC}"
 echo ""
-echo "🔴 EXPECTED: ALL/MOST CHECKS FAIL"
-echo "========================================================"
-for file in "$EXAMPLES_DIR/all-fail"/*.txt; do
-    test_file "$file" "ALL-FAIL"
+for file in $EXAMPLES_DIR/high-conf-missing/*.txt; do
+    test_file "$file" "high-conf-missing"
 done
 
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Scenario 3: Low Confidence (Blocked)${NC}"
+echo -e "${BLUE}========================================${NC}"
 echo ""
-echo "✅ All tests completed!"
+for file in $EXAMPLES_DIR/low-conf-blocked/*.txt; do
+    test_file "$file" "low-conf-blocked"
+done
+
+# Summary
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Test Summary${NC}"
+echo -e "${BLUE}========================================${NC}"
+echo ""
+echo -e "Total Tests: $((PASSED + FAILED))"
+echo -e "${GREEN}Passed: $PASSED${NC}"
+echo -e "${RED}Failed: $FAILED${NC}"
+echo ""
+
+if [ $FAILED -eq 0 ]; then
+    echo -e "${GREEN}✅ All tests passed!${NC}"
+    exit 0
+else
+    echo -e "${RED}❌ Some tests failed${NC}"
+    exit 1
+fi
