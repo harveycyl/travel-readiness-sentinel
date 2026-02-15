@@ -3,7 +3,7 @@ version: '3.8'
 services:
   api:
     build:
-      context: .
+      context: ../../services/api
       dockerfile: Dockerfile
     image: travel-readiness-sentinel:latest
     container_name: trs-api
@@ -24,8 +24,8 @@ services:
 
     # Mount source code for development (hot reload)
     volumes:
-      - ./src:/app/src:ro
-      - ./examples:/app/examples:ro
+      - ../../services/api/src:/app/src:ro
+      - ../../examples:/app/examples:ro
 
     # Health check
     healthcheck:
@@ -90,6 +90,21 @@ services:
         ollama pull llama3.1:8b
         echo "Model pull complete!"
     restart: "no"
+
+  # MCP Server
+  mcp-server:
+    build:
+      context: ../../services/mcp-server
+      dockerfile: Dockerfile
+    image: travel-check-mcp-server:latest
+    container_name: trs-mcp-server
+    ports:
+      - "3000:3000"
+    environment:
+      - PYTHON_API_URL=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
 
 volumes:
   ollama_models:

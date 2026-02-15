@@ -1,11 +1,13 @@
 # 🧳 Travel Readiness Sentinel
 
-> **An intelligent API that validates travel itineraries to prevent booking errors**
+> **An intelligent API that validates travel itineraries to prevent booking errors with AI-powered text extraction**
 
 [![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Latest-green.svg)](https://fastapi.tiangolo.com/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
 [![Tests](https://img.shields.io/badge/Tests-53%20Passing-brightgreen.svg)](tests/)
+[![AI](https://img.shields.io/badge/AI-Ollama%20%7C%20Azure%20OpenAI-purple.svg)](https://ollama.ai/)
+[![MCP](https://img.shields.io/badge/MCP-Compatible-orange.svg)](https://modelcontextprotocol.io/)
 
 ---
 
@@ -53,6 +55,7 @@ This project demonstrates my ability to build **production-ready backend systems
 # 1. Clone and start with Docker
 git clone https://github.com/harveycyl/travel-readiness-sentinel.git
 cd travel-readiness-sentinel
+cd infrastructure/docker
 docker-compose up
 
 # 2. Open your browser
@@ -116,14 +119,104 @@ That's it! The interactive docs let you test the API directly in your browser.
 
 ---
 
-## 🤖 AI Capabilities
+## 🤖 AI-Powered Features
 
-### 1. Swappable AI Backend
-The system features a **zero-cost local development** pattern that seamlessly switches to enterprise cloud providers for production.
+### Overview
+This project demonstrates a **local-first AI architecture** with enterprise cloud compatibility - develop locally for $0, deploy to Azure OpenAI in production with zero code changes.
 
-- **Local**: Uses **Ollama** (Llama 3) for free, private, local testing.
-- **Production**: Switches to **Azure OpenAI** (GPT-4) via environment variables.
-- **No Code Changes**: The `LLMService` abstraction handles the switch automatically.
+---
+
+### 1. 📝 LLM Text Extraction
+
+Extract structured travel data from **unstructured text** (emails, messages, notes) using local LLM:
+
+**Example Request:**
+```bash
+curl -X POST http://localhost:8000/ai/extract-and-validate \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Flying to Tokyo March 15, returning March 25. Hotel March 15-25. US passport."}'
+```
+
+**Response:**
+```json
+{
+  "extraction": {
+    "destination": "Tokyo",
+    "departure_date": "2026-03-15",
+    "return_date": "2026-03-25",
+    "confidence": 1.0
+  },
+  "validation": {
+    "total_checks": 3,
+    "passed_checks": 3,
+    "checks": [
+      {"check_name": "Arrival Date Alignment", "passed": true},
+      {"check_name": "Full Accommodation Coverage", "passed": true},
+      {"check_name": "Exit Strategy Alignment", "passed": true}
+    ]
+  }
+}
+```
+
+**How it works:**
+1. Text → LLM (Ollama/Azure OpenAI)
+2. LLM → Structured Pydantic model (via Instructor)
+3. Structured data → Existing validation engine
+
+---
+
+### 2. 🔌 MCP Server Integration
+
+**Model Context Protocol** allows AI assistants (like Claude Desktop) to use this validation logic as a tool.
+
+**Setup with Claude Desktop:**
+
+1. Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+```json
+{
+  "mcpServers": {
+    "travel-validator": {
+      "command": "docker",
+      "args": ["exec", "-i", "trs-mcp-server", "node", "dist/index.js"]
+    }
+  }
+}
+```
+
+2. Restart Claude Desktop
+
+3. Ask Claude: *"I'm flying from NYC to Paris on May 1st, returning May 10th. Hotel is May 2-9. Is this valid?"*
+
+Claude will invoke the `validate_travel_plans` tool and provide real validation results!
+
+**What's MCP?**
+- Protocol for connecting AI assistants to external tools/APIs
+- Developed by Anthropic
+- Enables AI agents to perform real-world actions
+
+---
+
+### 3. 💰 Swappable AI Backend
+
+**Zero-cost local development**, seamless cloud production:
+
+| Environment | LLM Provider | Cost | Configuration |
+|-------------|--------------|------|---------------|
+| **Local Dev** | Ollama (Llama 3.1:8b) | $0 | `LLM_BASE_URL=http://ollama:11434/v1` |
+| **Production** | Azure OpenAI (GPT-4) | Pay-per-use | `LLM_BASE_URL=https://<resource>.openai.azure.com/` |
+
+**No code changes required** - just update environment variables!
+
+```bash
+# Local development
+LLM_BASE_URL=http://ollama:11434/v1
+LLM_MODEL_NAME=llama3.1:8b
+
+# Production
+LLM_BASE_URL=https://my-openai.openai.azure.com/
+LLM_MODEL_NAME=gpt-4o
+LLM_API_KEY=<azure-key>
+```
 
 ---
 
@@ -146,15 +239,23 @@ pytest tests/ -v
 
 | Endpoint | Purpose | Example |
 |----------|---------|---------|
-| `GET /health` | Service health check | Returns operational status |
-| `GET /metrics` | Prometheus metrics | Request counts, latency, errors |
+| `POST /ai/extract-and-validate` | **AI**: Extract from text + validate | Unstructured text → validation results |
 | `POST /validate` | Validate JSON itinerary | Returns validation results |
 | `POST /upload` | Validate Excel/YAML file | Accepts file upload |
+| `GET /health` | Service health check | Returns operational status |
+| `GET /metrics` | Prometheus metrics | Request counts, latency, errors |
 | `GET /docs` | Interactive documentation | Swagger UI |
 
 ---
 
 ## 💻 Technology Stack
+
+**AI Layer:**
+- Ollama (local LLM runtime)
+- Instructor (structured LLM outputs)
+- OpenAI Python client (LLM integration)
+- @modelcontextprotocol/sdk (MCP protocol)
+- Node.js / TypeScript (MCP server)
 
 **Core:**
 - Python 3.9+
@@ -212,16 +313,37 @@ Works with: AWS ECS, Google Cloud Run, Azure Container Instances, Railway, Rende
 
 ```
 travel-readiness-sentinel/
-├── src/                     # Python FastAPI (Core Logic)
-│   ├── api.py               #   - API endpoints
-│   ├── core/                #   - Validation engine & Models
-│   └── services/            #   - LLM integration service
-├── tests/                   # Automated Python tests
+├── services/                # Application Services
+│   ├── api/                 # Python FastAPI Service
+│   │   ├── src/
+│   │   │   ├── core/        #   - Validation engine & Models
+│   │   │   ├── models/      #   - Pydantic schemas
+│   │   │   ├── services/    #   - LLM integration service
+│   │   │   └── api.py       #   - API endpoints
+│   │   ├── tests/           #   - Python tests
+│   │   ├── Dockerfile       #   - API container
+│   │   └── requirements.txt #   - Python dependencies
+│   │
+│   └── mcp-server/          # MCP Protocol Server (Node.js)
+│       ├── src/
+│       │   ├── index.ts     #   - MCP server entry point
+│       │   ├── tools/       #   - Tool definitions
+│       │   └── clients/     #   - Python API client
+│       ├── tests/           #   - TypeScript integration tests
+│       ├── Dockerfile       #   - MCP container
+│       └── package.json     #   - Node.js dependencies
+│
+├── infrastructure/          # Deployment & IaC
+│   ├── docker/
+│   │   └── docker-compose.yml  # Local development stack
+│   ├── kubernetes/          # K8s manifests (coming soon)
+│   └── terraform/           # Cloud infrastructure (coming soon)
+│
 ├── scripts/                 # Utility scripts
-├── examples/                # Sample data (LLM & Files)
-├── docs/                    # Architecture documentation
-├── Dockerfile               # Python API container
-└── docker-compose.yml       # Unified local stack
+├── examples/                # Sample data
+│   ├── llm/                 #   - Text extraction examples
+│   └── files/               #   - Excel/YAML examples
+└── README.md                # This file
 ```
 
 ---
